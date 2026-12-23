@@ -1,4 +1,4 @@
-```html
+
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -525,7 +525,7 @@
           <!-- Diisi via JS -->
         </div>
         <div class="mt-auto pt-3 border-t border-sky-100 text-xs text-slate-600 leading-relaxed">
-          💡 <strong>Prinsip KBC:</strong> Setiap proses berpikirmu sangat berharga. Raih seluruh 4 lencana misi untuk membuka <strong>Sertifikat Penghargaan</strong>!
+          💡 <strong>Prinsip KBC:</strong> Setiap proses berpikirmu sangat berharga. Raih seluruh 4 lencana misi untuk membuka <strong>Sertifikat Penghargaan</strong> & mengirim refleksi ke guru!
         </div>
       </div>
     </div>
@@ -666,7 +666,7 @@
   </div>
 
   <!-- ===================================================================== -->
-  <!-- MODAL 4: SERTIFIKAT PENYELESAIAN (PDF & PNG)                          -->
+  <!-- MODAL 4: SERTIFIKAT PENYELESAIAN (PDF & PNG) + REFLEKSI KE SPREADSHEET-->
   <!-- ===================================================================== -->
   <div id="modal-certificate" class="hidden fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-3xl max-w-2xl w-full max-h-[92vh] overflow-y-auto p-5 sm:p-6 shadow-2xl">
@@ -702,6 +702,21 @@
         </div>
       </div>
 
+      <!-- Form Refleksi Siswa & Kirim ke Google Spreadsheet -->
+      <div id="refleksi-box" class="mt-4 bg-sky-50 border border-sky-200 rounded-2xl p-4 text-left">
+        <label for="input-refleksi" class="block text-xs sm:text-sm font-bold text-sky-900 mb-1.5">
+          ✍️ Isian Refleksi Siswa (Tersimpan ke Database Guru)
+        </label>
+        <textarea id="input-refleksi" rows="3"
+          placeholder="Tuliskan hal baru yang kamu pelajari atau bagian yang menurutmu paling seru..."
+          class="w-full px-3 py-2 rounded-xl border border-sky-300 text-sm focus:outline-none focus:border-sky-600 bg-white"></textarea>
+        <button id="btn-kirim-db" onclick="kirimKeSpreadsheet()"
+          class="mt-2.5 w-full py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-display font-bold text-sm shadow transition">
+          📤 Simpan Hasil & Refleksi ke Database Guru
+        </button>
+        <p id="status-kirim-db" class="hidden mt-2 text-xs font-semibold text-center"></p>
+      </div>
+
       <div id="cert-actions" class="mt-4 flex flex-wrap gap-2">
         <button onclick="downloadCertificate('pdf')" class="flex-1 py-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-display font-bold text-sm shadow">
           📄 Unduh PDF
@@ -729,10 +744,18 @@
   </div>
 
   <!-- ===================================================================== -->
-  <!-- JAVASCRIPT: STATE, AUDIO WEB API, GIM, & EKSPOR                       -->
+  <!-- JAVASCRIPT: STATE, AUDIO WEB API, GIM, SPREADSHEET, & EKSPOR          -->
   <!-- ===================================================================== -->
   <script>
     const STORAGE_KEY = 'ma_ctj_lingkaran_kbc_v1';
+    const WAKTU_MULAI_KEY = 'ma_ctj_waktu_mulai';
+
+    // Ganti URL di bawah ini dengan URL Web App Google Apps Script Anda (berakhiran /exec)
+    const GOOGLE_SCRIPT_URL = 'MASUKKAN_URL_WEB_APP_DISINI';
+
+    if (!localStorage.getItem(WAKTU_MULAI_KEY)) {
+      localStorage.setItem(WAKTU_MULAI_KEY, Date.now().toString());
+    }
 
     const AVATARS = [
       { id: 'av1', emoji: '🧑‍🎓', name: 'Peneliti Muda', desc: 'Teliti & Suka Logika' },
@@ -1210,6 +1233,7 @@
       const allDone = state.completedMissions.length === MISSIONS.length;
       document.getElementById('cert-locked-msg').classList.toggle('hidden', allDone);
       document.getElementById('certificate-canvas-area').classList.toggle('hidden', !allDone);
+      document.getElementById('refleksi-box').classList.toggle('hidden', !allDone);
       document.getElementById('cert-actions').classList.toggle('hidden', !allDone);
       if (allDone) {
         document.getElementById('cert-nama').textContent = state.nama || 'Siswa Hebat';
@@ -1223,11 +1247,74 @@
     function openResetModal() { openModal('modal-reset'); }
     function confirmResetProgress() {
       localStorage.removeItem(STORAGE_KEY);
+      localStorage.setItem(WAKTU_MULAI_KEY, Date.now().toString());
       state = { nama: '', kelas: '', avatarId: 'av1', score: 0, hearts: 3, completedMissions: [], fontScale: 1, volume: 65, muted: false };
       applyFontScale();
       syncVolumeUI();
       closeModal('modal-reset');
       showScreen('screen-cover');
+    }
+
+    /* -------------------- KIRIM DATA KE GOOGLE SPREADSHEET -------------------- */
+    function hitungDurasiPengerjaan() {
+      const mulai = Number(localStorage.getItem(WAKTU_MULAI_KEY) || Date.now());
+      const detik = Math.max(1, Math.floor((Date.now() - mulai) / 1000));
+      const menit = Math.floor(detik / 60);
+      const sisaDetik = detik % 60;
+      return menit > 0 ? `${menit} menit ${sisaDetik} detik` : `${sisaDetik} detik`;
+    }
+
+    async function kirimKeSpreadsheet() {
+      const statusEl = document.getElementById('status-kirim-db');
+      const btn = document.getElementById('btn-kirim-db');
+      const refleksi = (document.getElementById('input-refleksi')?.value || '').trim();
+
+      if (!refleksi) {
+        statusEl.className = 'mt-2 text-xs font-semibold text-center text-amber-700';
+        statusEl.textContent = 'Mohon isi refleksi belajarmu terlebih dahulu ya!';
+        statusEl.classList.remove('hidden');
+        return;
+      }
+
+      if (GOOGLE_SCRIPT_URL === 'MASUKKAN_URL_WEB_APP_DISINI') {
+        statusEl.className = 'mt-2 text-xs font-semibold text-center text-rose-600';
+        statusEl.textContent = 'URL Google Apps Script belum dipasang oleh guru.';
+        statusEl.classList.remove('hidden');
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = '⏳ Mengirim data...';
+
+      const payload = {
+        nama: state.nama || 'Siswa',
+        kelas: state.kelas || '-',
+        waktuPengerjaan: hitungDurasiPengerjaan(),
+        skor: state.score || 0,
+        misiSelesai: `${state.completedMissions.length}/${MISSIONS.length}`,
+        refleksi: refleksi
+      };
+
+      try {
+        // mode: 'no-cors' wajib agar request dari GitHub Pages tidak terblokir CORS oleh Google Apps Script
+        await fetch(GOOGLE_SCRIPT_URL, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+
+        statusEl.className = 'mt-2 text-xs font-semibold text-center text-teal-700';
+        statusEl.textContent = '✅ Alhamdulillah! Hasil & refleksimu berhasil dikirim ke spreadsheet guru.';
+        statusEl.classList.remove('hidden');
+        btn.textContent = '✓ Data Terkirim';
+      } catch (err) {
+        statusEl.className = 'mt-2 text-xs font-semibold text-center text-rose-600';
+        statusEl.textContent = '❌ Gagal mengirim data. Periksa koneksi internet lalu coba lagi.';
+        statusEl.classList.remove('hidden');
+        btn.disabled = false;
+        btn.textContent = '📤 Simpan Hasil & Refleksi ke Database Guru';
+      }
     }
 
     /* -------------------- EKSPOR PDF & PNG -------------------- */
@@ -1259,14 +1346,14 @@
           link.click();
         } else {
           const { jsPDF } = window.jspdf;
-          consconstt pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+          const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
           const pdfW = 270;
           const pdfH = (canvas.height * pdfW) / canvas.width;
           pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 13, 18, pdfW, pdfH);
           pdf.save(`${fileName}.pdf`);
         }
-    constatch (e) {}
+      } catch (e) {}
     }
   </script>
 </body>
-</html>```
+</html>
